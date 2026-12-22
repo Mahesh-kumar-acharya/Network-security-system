@@ -4,5 +4,6 @@ pandas
 pymongo
 certifi
 setuptools
+scikit-learn
 
 # -e .

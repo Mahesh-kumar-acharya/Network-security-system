@@ -7,5 +7,7 @@ setuptools
 scikit-learn
 pyaml
 dill
+mlflow
+dagshub
 
 # -e .

@@ -1,0 +1,9 @@
+{
+  "outputDirectory": "static",
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://network-security-system-q2ao.onrender.com/api/:path*"
+    }
+  ]
+}

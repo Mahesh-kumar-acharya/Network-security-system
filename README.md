@@ -252,6 +252,74 @@ and network characteristics, with a `Result` target column.
 
 ## 🐳 Deployment
 
+### Vercel frontend + Render backend
+
+The UI is a static page, while the FastAPI service loads the model and performs
+live URL scans. Deploy the frontend to Vercel and the backend to Render; the
+backend does **not** need to be deployed to Vercel.
+
+#### 1. Deploy the backend to Render
+
+Create a Render **Web Service** connected to this repository with:
+
+| Setting | Value |
+|---|---|
+| Runtime | Docker |
+| Root Directory | `.` |
+| Dockerfile Path | `./Dockerfile` |
+| Health Check Path | `/health` |
+
+Render assigns the service a port through the `PORT` environment variable. In
+the Render service's **Docker Command** field, override the default command with:
+
+```sh
+sh -c 'uvicorn app:app --host 0.0.0.0 --port "${PORT:-8000}" --workers 1'
+```
+
+Set these environment variables in Render:
+
+| Variable | Value |
+|---|---|
+| `PHISHGUARD_ALLOWED_ORIGINS` | Your Vercel origin, e.g. `https://your-project.vercel.app` |
+| `PHISHGUARD_LOG_FORMAT` | `json` (optional) |
+| `MONGODB_URL_KEY` | MongoDB connection string (optional; needed for training, not scanning) |
+
+The deployed Render service URL is
+`https://network-security-system-q2ao.onrender.com`.
+
+#### 2. Deploy the frontend to Vercel
+
+Import the same repository into Vercel and use:
+
+| Setting | Value |
+|---|---|
+| Framework Preset | Other |
+| Root Directory | `.` |
+| Build Command | Leave blank |
+| Install Command | Leave blank |
+| Output Directory | `static` |
+
+The UI calls `/api/scan` and `/api/batch-scan` on its own origin. The
+repository's `vercel.json` sets `static` as the output directory and proxies
+those requests to the Render service. `.vercelignore` excludes backend code,
+model/data artifacts, and local Python environments from the Vercel upload:
+
+```json
+{
+  "outputDirectory": "static",
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://network-security-system-q2ao.onrender.com/api/:path*"
+    }
+  ]
+}
+```
+
+Deploy Vercel with the rewrite in place. Keep MongoDB credentials and any
+`PHISHGUARD_ADMIN_KEY` on Render only; never put backend secrets in frontend
+code or Vercel static assets.
+
 ### Docker
 
 ```bash

@@ -6,3 +6,6 @@ __pycache__/
 
 Artifcats/
 logs/
+
+valid_data/
+mlflow.db

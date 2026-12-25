@@ -16,6 +16,9 @@ class NetworkModel:
     
     def predict(self,x):
         try:
+            # Drop target column if present in the uploaded CSV
+            if hasattr(x, 'columns') and 'Result' in x.columns:
+                x = x.drop(columns=['Result'])
             x_transform = self.preprocessor.transform(x)
             y_hat = self.model.predict(x_transform)
             return y_hat

@@ -289,24 +289,23 @@ The deployed Render service URL is
 
 #### 2. Deploy the frontend to Vercel
 
-Import the same repository into Vercel and use:
+Import the same repository into Vercel. Set the Vercel project's **Root
+Directory** to `static` so Vercel only sees the frontend files and does not try
+to detect `app.py` as a FastAPI backend. Use:
 
 | Setting | Value |
 |---|---|
 | Framework Preset | Other |
-| Root Directory | `.` |
+| Root Directory | `static` |
 | Build Command | Leave blank |
 | Install Command | Leave blank |
-| Output Directory | `static` |
+| Output Directory | Leave blank or `.` |
 
-The UI calls `/api/scan` and `/api/batch-scan` on its own origin. The
-repository's `vercel.json` sets `static` as the output directory and proxies
-those requests to the Render service. `.vercelignore` excludes backend code,
-model/data artifacts, and local Python environments from the Vercel upload:
+The UI calls `/api/scan` and `/api/batch-scan` on its own origin.
+`static/vercel.json` proxies those requests to the Render service:
 
 ```json
 {
-  "outputDirectory": "static",
   "rewrites": [
     {
       "source": "/api/:path*",

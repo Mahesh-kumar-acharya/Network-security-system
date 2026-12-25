@@ -1,6 +1,6 @@
 venv
 .env
-
+.venv
 __pycache__/
 *.py[cod]
 
@@ -9,3 +9,5 @@ logs/
 
 valid_data/
 mlflow.dbfinal_model/thresholds.json
+
+.pytest_cache/

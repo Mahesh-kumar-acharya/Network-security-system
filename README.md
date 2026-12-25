@@ -103,6 +103,25 @@ unreachable or WHOIS data is missing.
 
 ---
 
+## 🎯 Verdict model
+
+The model outputs a probability of phishing (`p_phishing`, model class 0 — the
+dataset's `-1` Result mapped to 0 during training). Thresholds are calibrated on
+the held-out test split by `scripts/calibrate_thresholds.py` and stored in
+`final_model/thresholds.json`:
+
+| p_phishing | Verdict |
+|---|---|
+| ≥ `phishing_threshold` | ⚠️ PHISHING |
+| ≤ `safe_threshold` | ✅ SAFE |
+| in between | ❓ SUSPICIOUS (amber) |
+| site unreachable / signals unmeasurable | 🔌 UNREACHABLE (grey — never green) |
+
+Alongside the model verdict, a deterministic **0-100 heuristic risk score** with a
+plain-English reason per signal is computed from the measured features.
+
+---
+
 ## 🚀 Getting Started
 
 ### Prerequisites
@@ -231,13 +250,63 @@ Based on the [UCI Phishing Websites dataset](https://archive.ics.uci.edu/dataset
 — 30 categorical features (-1/0/1) describing URL structure, domain properties, page content
 and network characteristics, with a `Result` target column.
 
+## 🐳 Deployment
+
+### Docker
+
+```bash
+docker build -t phishguard .
+docker run -p 8000:8000 \
+  -e PHISHGUARD_ADMIN_KEY=change-me \
+  -e PHISHGUARD_ALLOWED_ORIGINS=https://your-ui-host \
+  phishguard
+```
+
+The image runs as a non-root user, emits JSON logs on stdout, and exposes
+`/health` for orchestrator health checks. Train the model locally first
+(`python main.py`) so `final_model/` is included in the build.
+
+### Configuration (all via environment / `.env`)
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `MONGODB_URL_KEY` / `MONGO_URI` | Training-data source | unset (scan-only mode) |
+| `PHISHGUARD_ADMIN_KEY` | Unlocks `GET /train` (X-Admin-Key header). **Leave unset to disable training entirely.** | unset |
+| `PHISHGUARD_ALLOWED_ORIGINS` | CORS allow-list | localhost:8000 only |
+| `PHISHGUARD_RATE_LIMIT` / `PHISHGUARD_RATE_WINDOW` | Per-IP scan rate limit | 30 / 60 s |
+| `PHISHGUARD_LOG_FORMAT` | `json` for structured logs | `text` |
+
+### CI
+
+GitHub Actions (`.github/workflows/ci.yml`) installs the pinned dependencies
+and runs the pytest suite on every push and PR.
+
 ---
 
-## ⚠️ Disclaimer
+## ⚠️ Honest limitations
 
-PhishGuard is an **educational MLOps project**. Its verdicts are model-based heuristics and
-**should not be your only line of defense** — always use established security tools and your
-own judgment before trusting a website with credentials or payments.
+- **The 30 features come from heuristics, not from the exact dataset definitions.**
+  The UCI dataset's features were computed with WHOIS/web-traffic lookups that are
+  partly unavailable today. Our extractor approximates them; where it cannot measure
+  a feature (no WHOIS data, page fetch blocked, no free reputation API), the feature
+  is reported as **UNAVAILABLE (0)** and explicitly listed — it is never silently
+  treated as legitimate.
+- **`web_traffic`, `Page_Rank` and `Google_Index` are always "unavailable"** unless
+  you wire up an external API (e.g. Tranco, Google Custom Search). They contribute
+  nothing but noise to the model at runtime.
+- **Training-serving skew.** The model was trained on the UCI dataset's feature
+  definitions; live-extracted features only approximate them. Treat probabilities
+  as an indicator, not ground truth.
+- **The dataset is from ~2017.** Phishing techniques have evolved; expect degraded
+  accuracy on modern kits. Re-train with fresh labelled data when available.
+- **SSRF protection is defence-in-depth, not complete.** The scanner blocks private,
+  loopback, link-local and metadata addresses, and re-checks every redirect hop — but
+  it still fetches attacker-influenced URLs. Run it in an isolated network/egress policy
+  if you expose it publicly.
+- **The rate limiter is per-process in-memory.** With multiple workers, limits apply
+  per worker; use a shared store (e.g. Redis) for strict global limits.
+- **WHOIS results are cached 24 h, page fetches 5 min** (per process). A very freshly
+  registered phishing domain may therefore appear with stale WHOIS for up to a day.
 
 ---
 

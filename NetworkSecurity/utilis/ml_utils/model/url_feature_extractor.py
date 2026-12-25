@@ -16,6 +16,7 @@ import socket
 import ssl
 import time
 import threading
+from types import SimpleNamespace
 from urllib.parse import urlparse
 from datetime import datetime
 
@@ -78,7 +79,9 @@ class UnreachableSite(Exception):
 # ---------------------------------------------------------------- caching ----
 _whois_cache: dict = {}
 _whois_lock = threading.Lock()
-_page_cache: dict = {}  # url -> (timestamp, response_dict)
+_page_cache: dict = {}  # url -> (timestamp, response_snapshot, html)
+_page_lock = threading.Lock()
+PAGE_CACHE_TTL = 300.0  # 5 minutes
 
 
 def _cached_whois(host: str):
@@ -140,7 +143,16 @@ def _resolve_host(host: str, timeout: float = DNS_TIMEOUT) -> str:
 
 
 def _safe_fetch(url: str, timeout: float = FETCH_TIMEOUT):
-    """Fetch a page with size + time limits. Returns (response, html) or raises."""
+    """Fetch a page with size + time limits. Returns (response, html) or raises.
+
+    Results are cached for a short TTL so repeated scans of the same URL
+    (or a scan + site-info pass) fetch the page only once.
+    """
+    now = time.time()
+    cached = _page_cache.get(url)
+    if cached and now - cached[0] < PAGE_CACHE_TTL:
+        return cached[1], cached[2]
+
     from NetworkSecurity.utilis.ml_utils.model.surf_guard import assert_url_safe, check_redirect_safe
 
     assert_url_safe(url)
@@ -171,7 +183,12 @@ def _safe_fetch(url: str, timeout: float = FETCH_TIMEOUT):
             break
     html = content[:MAX_PAGE_BYTES].decode(resp.encoding or "utf-8", errors="replace")
     resp._phishguard_hops = hops
-    return resp, html
+    # cache a lightweight snapshot instead of the live response object
+    snapshot = SimpleNamespace(url=resp.url, status_code=resp.status_code,
+                               headers=dict(resp.headers), _phishguard_hops=hops)
+    with _page_lock:
+        _page_cache[url] = (now, snapshot, html)
+    return snapshot, html
 
 
 def _url_only_features(url: str, host: str) -> dict:

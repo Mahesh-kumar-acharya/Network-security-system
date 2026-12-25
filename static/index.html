@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PhishGuard — Phishing Website Detector</title>
+    <style>
+      :root {
+        --bg: #070b14;
+        --panel: #0d1424;
+        --panel2: #111a2e;
+        --border: #1c2a44;
+        --text: #e8eef8;
+        --muted: #8fa0bd;
+        --accent: #38bdf8;
+        --safe: #22c55e;
+        --danger: #ef4444;
+        --warn: #f59e0b;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        background: radial-gradient(
+          1200px 600px at 70% -10%,
+          #12203c 0%,
+          var(--bg) 55%
+        );
+        color: var(--text);
+        font-family: "Segoe UI", system-ui, sans-serif;
+        min-height: 100vh;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 18px 32px;
+        border-bottom: 1px solid var(--border);
+        background: rgba(7, 11, 20, 0.7);
+        backdrop-filter: blur(8px);
+        position: sticky;
+        top: 0;
+        z-index: 10;
+      }
+      .logo {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, var(--accent), #6366f1);
+        display: grid;
+        place-items: center;
+        font-size: 20px;
+      }
+      header h1 {
+        font-size: 19px;
+        letter-spacing: 0.4px;
+      }
+      header h1 span {
+        color: var(--accent);
+      }
+      header p {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      main {
+        max-width: 860px;
+        margin: 0 auto;
+        padding: 48px 24px 80px;
+      }
+
+      .hero {
+        text-align: center;
+        margin-bottom: 36px;
+      }
+      .hero h2 {
+        font-size: 34px;
+        margin-bottom: 10px;
+      }
+      .hero h2 em {
+        font-style: normal;
+        color: var(--accent);
+      }
+      .hero p {
+        color: var(--muted);
+        font-size: 15px;
+        max-width: 560px;
+        margin: 0 auto;
+      }
+
+      .scanbox {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 18px;
+        display: flex;
+        gap: 12px;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+        margin-bottom: 14px;
+      }
+      .scanbox input {
+        flex: 1;
+        background: var(--panel2);
+        border: 1px solid var(--border);
+        color: var(--text);
+        padding: 14px 16px;
+        border-radius: 10px;
+        font-size: 15px;
+        outline: none;
+      }
+      .scanbox input:focus {
+        border-color: var(--accent);
+      }
+      .btn {
+        background: linear-gradient(135deg, var(--accent), #6366f1);
+        color: #04121f;
+        font-weight: 700;
+        font-size: 15px;
+        border: none;
+        border-radius: 10px;
+        padding: 14px 28px;
+        cursor: pointer;
+        transition:
+          transform 0.12s,
+          opacity 0.12s;
+      }
+      .btn:hover {
+        transform: translateY(-1px);
+      }
+      .btn:disabled {
+        opacity: 0.55;
+        cursor: wait;
+        transform: none;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: center;
+        margin-bottom: 48px;
+      }
+      .chip {
+        font-size: 12px;
+        color: var(--muted);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 6px 14px;
+        cursor: pointer;
+        background: transparent;
+        transition: all 0.12s;
+      }
+      .chip:hover {
+        color: var(--accent);
+        border-color: var(--accent);
+      }
+
+      /* result */
+      #result {
+        display: none;
+      }
+      .verdict {
+        border-radius: 18px;
+        padding: 34px;
+        text-align: center;
+        margin-bottom: 20px;
+        border: 1px solid var(--border);
+        background: var(--panel);
+        animation: pop 0.35s ease;
+      }
+      @keyframes pop {
+        from {
+          opacity: 0;
+          transform: translateY(10px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      .verdict.safe {
+        border-color: rgba(34, 197, 94, 0.4);
+        background: linear-gradient(
+          180deg,
+          rgba(34, 197, 94, 0.1),
+          var(--panel)
+        );
+      }
+      .verdict.phish {
+        border-color: rgba(239, 68, 68, 0.4);
+        background: linear-gradient(
+          180deg,
+          rgba(239, 68, 68, 0.12),
+          var(--panel)
+        );
+      }
+      .verdict .icon {
+        font-size: 52px;
+        margin-bottom: 10px;
+      }
+      .verdict h3 {
+        font-size: 28px;
+        letter-spacing: 1px;
+      }
+      .verdict.safe h3 {
+        color: var(--safe);
+      }
+      .verdict.phish h3 {
+        color: var(--danger);
+      }
+      .verdict .url {
+        color: var(--muted);
+        font-size: 13px;
+        margin-top: 8px;
+        word-break: break-all;
+      }
+      .verdict .conf {
+        margin-top: 14px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 22px;
+        margin-bottom: 20px;
+      }
+      .card h4 {
+        font-size: 14px;
+        text-transform: uppercase;
+        letter-spacing: 1.2px;
+        color: var(--muted);
+        margin-bottom: 16px;
+      }
+      .flags {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .flag {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        background: var(--panel2);
+        border: 1px solid var(--border);
+        padding: 10px 14px;
+        border-radius: 8px;
+        font-size: 14px;
+      }
+      .flag .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--danger);
+        flex-shrink: 0;
+      }
+      .flag.ok .dot {
+        background: var(--safe);
+      }
+      .flag.warn .dot {
+        background: var(--warn);
+      }
+      .flag span.desc {
+        color: var(--muted);
+        margin-left: auto;
+        font-size: 12px;
+        text-align: right;
+      }
+
+      .info-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+        gap: 10px;
+      }
+      .info-item {
+        background: var(--panel2);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px 14px;
+      }
+      .info-item .k {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.8px;
+        color: var(--muted);
+        margin-bottom: 3px;
+      }
+      .info-item .v {
+        font-size: 13.5px;
+        font-weight: 600;
+        word-break: break-all;
+      }
+      .redir {
+        font-family: Consolas, monospace;
+        font-size: 12.5px;
+        color: var(--muted);
+        background: var(--panel2);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 10px 14px;
+        margin-top: 10px;
+        word-break: break-all;
+        line-height: 1.7;
+      }
+      .redir b {
+        color: var(--accent);
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+        gap: 10px;
+      }
+      .info-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 10px;
+  }
+  .info-item {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+  }
+  .info-item .k {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .8px;
+    color: var(--muted);
+    margin-bottom: 3px;
+  }
+  .info-item .v {
+    font-size: 13.5px;
+    font-weight: 600;
+    word-break: break-all;
+  }
+  .redir {
+    font-family: Consolas, monospace;
+    font-size: 12.5px;
+    color: var(--muted);
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 14px;
+    margin-top: 6px;
+    word-break: break-all;
+  }
+  .redir b { color: var(--accent); }
+
+  .feat {
+        background: var(--panel2);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-size: 12px;
+      }
+      .feat b {
+        display: block;
+        color: var(--text);
+        font-size: 12px;
+        font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .feat i {
+        font-style: normal;
+        font-weight: 700;
+      }
+      .feat i.v1 {
+        color: var(--danger);
+      }
+      .feat i.v0 {
+        color: var(--warn);
+      }
+      .feat i.vm1 {
+        color: var(--safe);
+      }
+
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+        margin-bottom: 20px;
+      }
+      .stat {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 18px;
+        text-align: center;
+      }
+      .stat b {
+        display: block;
+        font-size: 26px;
+        color: var(--accent);
+      }
+      .stat span {
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .loading {
+        text-align: center;
+        padding: 40px;
+        display: none;
+      }
+      .spinner {
+        width: 44px;
+        height: 44px;
+        margin: 0 auto 14px;
+        border: 3px solid var(--border);
+        border-top-color: var(--accent);
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      .loading p {
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      .error {
+        display: none;
+        background: rgba(239, 68, 68, 0.1);
+        border: 1px solid rgba(239, 68, 68, 0.4);
+        color: #fca5a5;
+        padding: 14px 18px;
+        border-radius: 10px;
+        margin-bottom: 16px;
+        font-size: 14px;
+      }
+      footer {
+        text-align: center;
+        color: var(--muted);
+        font-size: 12px;
+        padding: 24px;
+      }
+      a.back {
+        color: var(--accent);
+        text-decoration: none;
+        font-size: 13px;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="logo">🛡️</div>
+      <div>
+        <h1>Phish<span>Guard</span></h1>
+        <p>ML-powered phishing website detection</p>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <h2>Is that link <em>safe</em> to open?</h2>
+        <p>
+          Paste any website URL. PhishGuard extracts 30 security features from
+          the site — SSL, domain age, URL structure, page content — and
+          classifies it with a trained machine-learning model.
+        </p>
+      </section>
+
+      <div class="scanbox">
+        <input
+          id="urlInput"
+          type="text"
+          placeholder="e.g.  https://example-login-verify.com"
+          spellcheck="false"
+        />
+        <button class="btn" id="scanBtn" onclick="scan()">Scan URL</button>
+      </div>
+      <div class="chips">
+        <button class="chip" onclick="quick('https://www.google.com')">
+          google.com
+        </button>
+        <button class="chip" onclick="quick('https://github.com')">
+          github.com
+        </button>
+        <button
+          class="chip"
+          onclick="quick('http://buy-now-secure-verify.xyz')"
+        >
+          suspicious demo
+        </button>
+      </div>
+
+      <div class="error" id="error"></div>
+      <div class="loading" id="loading">
+        <div class="spinner"></div>
+        <p>Fetching the site, extracting features, running the model…</p>
+      </div>
+
+      <section id="result">
+        <div class="verdict" id="verdictBox">
+          <div class="icon" id="vIcon"></div>
+          <h3 id="vText"></h3>
+          <div class="url" id="vUrl"></div>
+          <div class="conf" id="vConf"></div>
+        </div>
+
+        <div class="stats">
+          <div class="stat">
+            <b id="sTotal">0</b><span>features checked</span>
+          </div>
+          <div class="stat">
+            <b id="sDanger">0</b><span>danger signals</span>
+          </div>
+          <div class="stat"><b id="sOk">0</b><span>safe signals</span></div>
+        </div>
+
+        <div class="card" id="infoCard">
+          <h4>Website details</h4>
+          <div class="info-grid" id="infoGrid"></div>
+          <div id="redirects"></div>
+        </div>
+
+        <div class="card" id="flagsCard">
+          <h4>Detection details</h4>
+          <div class="flags" id="flags"></div>
+        </div>
+
+        <div class="card">
+          <h4>All 30 extracted features</h4>
+          <div class="grid" id="featGrid"></div>
+        </div>
+
+        <p style="text-align: center">
+          <a class="back" onclick="reset()">← Scan another URL</a>
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      PhishGuard · Network Security System · UCI Phishing Websites dataset
+      features
+    </footer>
+
+    <script>
+      const FEATURE_DESC = {
+        having_IP_Address: "IP address used instead of a domain name",
+        URL_Length: "Suspiciously long URL",
+        Shortining_Service: "URL shortened via a redirect service",
+        having_At_Symbol: "@ symbol embedded in the URL",
+        double_slash_redirecting: "// redirect hidden in the path",
+        Prefix_Suffix: "hyphen (-) used in the domain",
+        having_Sub_Domain: "many sub-domains",
+        SSLfinal_State: "no valid HTTPS / trusted certificate",
+        Domain_registeration_length: "domain registered for a short period",
+        Favicon: "favicon loaded from an external site",
+        port: "non-standard port in use",
+        HTTPS_token: "fake 'https' token inside the domain",
+        Request_URL: "page loads most objects from another site",
+        URL_of_Anchor: "anchors point to unrelated / fake pages",
+        Links_in_tags: "link & meta tags point off-site",
+        SFH: "form submits to an external / blank handler",
+        Submitting_to_email: "form submits to an email address",
+        Abnormal_URL: "URL doesn't match the page's own identity",
+        Redirect: "multiple redirects before the page",
+        on_mouseover: "status-bar changes on mouseover",
+        RightClick: "right-click disabled",
+        popUpWidnow: "unexpected pop-up windows",
+        Iframe: "hidden iframe used on the page",
+        age_of_domain: "very young domain",
+        DNSRecord: "no DNS record found",
+        web_traffic: "no measurable traffic rank",
+        Page_Rank: "no page rank",
+        Google_Index: "not indexed by Google",
+        Links_pointing_to_page: "few/no links pointing here",
+        statistical_report: "domain resembles known spam/report patterns"
+      };
+
+      const $ = id => document.getElementById(id);
+
+      async function scan() {
+        const url = $("urlInput").value.trim();
+        if (!url) { showError("Please enter a URL to scan."); return; }
+        hideError();
+        $("result").style.display = "none";
+        $("loading").style.display = "block";
+        $("scanBtn").disabled = true;
+        try {
+          const res = await fetch("/api/scan?url=" + encodeURIComponent(url));
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || "Scan failed");
+          render(data);
+        } catch (e) {
+          showError("Could not scan this URL: " + e.message);
+        } finally {
+          $("loading").style.display = "none";
+          $("scanBtn").disabled = false;
+        }
+      }
+
+      function quick(u) { $("urlInput").value = u; scan(); }
+
+      function render(data) {
+        const phish = data.verdict === "PHISHING";
+        $("verdictBox").className = "verdict " + (phish ? "phish" : "safe");
+        $("vIcon").textContent = phish ? "⚠️" : "✅";
+        $("vText").textContent = phish ? "PHISHING WEBSITE DETECTED" : "Looks SAFE";
+        $("vUrl").textContent = data.url;
+        const flags = Object.keys(data.risk_flags || {});
+        $("vConf").textContent = phish
+          ? `The model flagged ${flags.length} high-risk signal${flags.length===1?"":"s"} on this site.`
+          : "No high-risk signals found. Proceed with normal caution.";
+
+        const feats = data.features || {};
+        const vals = Object.values(feats);
+        $("sTotal").textContent = vals.length;
+        $("sDanger").textContent = vals.filter(v => v === 1).length;
+        $("sOk").textContent = vals.filter(v => v === -1).length;
+
+        // flags list: show danger flags, plus a few notable safe ones
+        const list = [];
+        for (const [k, v] of Object.entries(feats)) {
+          if (v === 1) list.push({name: k, desc: FEATURE_DESC[k] || "", cls: ""});
+        }
+        for (const k of ["SSLfinal_State","Domain_registeration_length","age_of_domain","DNSRecord","Google_Index"]) {
+          if (feats[k] === -1) list.push({name: k, desc: (FEATURE_DESC[k]||"") + " — OK", cls: "ok"});
+        }
+        if (!list.length) list.push({name: "No anomalies", desc: "all checks passed", cls: "ok"});
+        $("flags").innerHTML = list.slice(0, 12).map(f =>
+          `<div class="flag ${f.cls}"><div class="dot"></div><b>${f.name}</b><span class="desc">${f.desc}</span></div>`
+        ).join("");
+
+        $("featGrid").innerHTML = Object.entries(feats).map(([k,v]) => {
+          const cls = v === 1 ? "v1" : v === 0 ? "v0" : "vm1";
+          const label = v === 1 ? "PHISH" : v === 0 ? "SUSPICIOUS" : "OK";
+          return `<div class="feat"><b>${k}</b><i class="${cls}">${label}</i></div>`;
+        }).join("");
+
+        // Website details panel
+        const info = data.info || {};
+        const fmt = (val, unit) =>
+          val === null || val === undefined || val === "" ? "not available" : (unit ? val + " " + unit : val);
+        const age = info.domain_age_days;
+        const rows = [
+          ["Page title", info.page_title],
+          ["Domain", info.domain],
+          ["IP address", info.ip_address],
+          ["Protocol", info.scheme],
+          ["HTTP status", info.status_code],
+          ["Web server", info.server],
+          ["SSL issuer", info.ssl_issuer],
+          ["SSL valid until", info.ssl_valid_until],
+          ["Registrar", info.domain_registrar],
+          ["Domain created", info.domain_created],
+          ["Domain age", age !== null && age !== undefined ? (age >= 365 ? (age/365).toFixed(1) + " years" : age + " days") : null],
+          ["Country", info.country],
+        ];
+        $("infoGrid").innerHTML = rows.map(([k, v]) =>
+          `<div class="info-item"><div class="k">${k}</div><div class="v">${fmt(v)}</div></div>`
+        ).join("");
+        const chain = info.redirect_chain || [];
+        $("redirects").innerHTML = chain.length
+          ? `<div class="redir"><b>Redirect chain:</b><br>${chain.map(s => "&rarr; " + s).join("<br>")}</div>`
+          : "";
+
+        $("result").style.display = "block";
+        $("result").scrollIntoView({behavior: "smooth"});
+      }
+
+      function reset() {
+        $("result").style.display = "none";
+        $("urlInput").value = "";
+        $("urlInput").focus();
+      }
+      function showError(m) { const e = $("error"); e.textContent = m; e.style.display = "block"; }
+      function hideError() { $("error").style.display = "none"; }
+
+      $("urlInput").addEventListener("keydown", e => { if (e.key === "Enter") scan(); });
+    </script>
+  </body>
+</html>

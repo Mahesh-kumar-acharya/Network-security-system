@@ -172,6 +172,81 @@ async def ui():
     return FileResponse("static/index.html")
 
 
+# Plain-English explanation for each feature when it fires as a phishing
+# signal (-1) or as suspicious/unknown (0). Used by /api/scan responses.
+SIGNAL_TEXT = {
+    "having_IP_Address": ("Hosts the page on a raw IP address instead of a domain name",
+                          "IP-hosted pages are common in phishing kits"),
+    "URL_Length": ("The URL is unusually long", "Long URLs can hide the real destination"),
+    "Shortining_Service": ("Uses a link shortener", "Shorteners hide the true destination"),
+    "having_At_Symbol": ("Contains an @ symbol", "Text before @ is ignored by browsers — often a trick"),
+    "double_slash_redirecting": ("Contains a '// redirect' deep in the URL", "Can silently redirect the browser"),
+    "Prefix_Suffix": ("Domain contains a hyphen", "Hyphens mimic brand names (secure-paypal.com)"),
+    "having_Sub_Domain": ("Many sub-domains", "Deep sub-domains fake brand trust (paypal.com.evil.top)"),
+    "SSLfinal_State": ("No trusted HTTPS certificate", "Credentials sent over this site are not protected"),
+    "Domain_registeration_length": ("Domain registered for under a year", "Phishing domains are usually short-lived"),
+    "Favicon": ("Favicon loaded from another site", "Often copied from the brand being impersonated"),
+    "port": ("Uses a non-standard port", "Unusual ports can bypass normal web filtering"),
+    "HTTPS_token": ("Domain name contains security words", "'secure'/'verify' inside the domain mimics trust"),
+    "Request_URL": ("Most page objects load from other domains", "Phishing pages borrow assets from the brand they copy"),
+    "URL_of_Anchor": ("Many links point to unrelated or fake pages", "Anchors often lead to credential-harvesting forms"),
+    "Links_in_tags": ("Link/meta tags point off-site", "Off-site resources can exfiltrate typed data"),
+    "SFH": ("Form submits to an external or blank handler", "Typed credentials may go to the attacker"),
+    "Submitting_to_email": ("Form posts to an email address", "A classic credential-harvesting pattern"),
+    "Abnormal_URL": ("Domain does not appear in the page title", "Legit sites usually reference their own domain"),
+    "Redirect": ("Multiple redirects before the page", "Redirect chains hide the true destination"),
+    "on_mouseover": ("Page tampers with the status bar on hover", "Used to disguise link destinations"),
+    "RightClick": ("Right-click is disabled", "Prevents users inspecting the page"),
+    "popUpWidnow": ("Page opens pop-up windows", "Pop-ups can host fake login prompts"),
+    "Iframe": ("Contains a hidden iframe", "Hidden frames can load fake login forms"),
+    "age_of_domain": ("Domain is very young", "New domains are a strong phishing indicator"),
+    "DNSRecord": ("No DNS record found", "The host may not genuinely exist"),
+    "web_traffic": ("Traffic rank unavailable", "Requires an external traffic API (not configured)"),
+    "Page_Rank": ("Page rank unavailable", "Requires an external ranking API (not configured)"),
+    "Google_Index": ("Index status unavailable", "Requires an external search API (not configured)"),
+    "Links_pointing_to_page": ("Very few links on the page", "Sparse pages are common in phishing kits"),
+    "statistical_report": ("Domain resembles known spam patterns", "Name pattern matches reported spam domains"),
+}
+
+# Weights: how strongly each signal contributes to the 0-100 risk score.
+# Weights are ordinal heuristics (strong/moderate/weak), not model coefficients.
+SIGNAL_WEIGHTS = {
+    "SSLfinal_State": 3, "Domain_registeration_length": 3, "age_of_domain": 3,
+    "having_IP_Address": 3, "HTTPS_token": 3, "SFH": 3, "Submitting_to_email": 3,
+    "URL_of_Anchor": 3, "Request_URL": 2, "Links_in_tags": 2, "Iframe": 3,
+    "Redirect": 2, "Shortining_Service": 2, "having_At_Symbol": 2,
+    "double_slash_redirecting": 2, "Prefix_Suffix": 2, "having_Sub_Domain": 2,
+    "URL_Length": 1, "Favicon": 1, "port": 1, "on_mouseover": 2, "RightClick": 1,
+    "popUpWidnow": 1, "DNSRecord": 3, "Links_pointing_to_page": 1,
+    "statistical_report": 2, "web_traffic": 1, "Page_Rank": 1, "Google_Index": 1,
+}
+
+
+def risk_assessment(features: dict) -> dict:
+    """Deterministic 0-100 risk score plus one plain-English reason per signal.
+
+    Independent of the ML model: it summarises the measured signals so the user
+    can see WHY a verdict looks the way it does.
+    """
+    score, reasons = 0, []
+    for name, value in features.items():
+        if value is None or value == 1:
+            continue
+        text = SIGNAL_TEXT.get(name)
+        if not text:
+            continue
+        if value == -1:
+            score += 4 * SIGNAL_WEIGHTS.get(name, 1)
+            reasons.append({"feature": name, "severity": "high",
+                            "text": text[0], "detail": text[1]})
+        else:  # 0 = suspicious / unknown
+            score += SIGNAL_WEIGHTS.get(name, 1)
+            reasons.append({"feature": name, "severity": "low",
+                            "text": text[0] + " (could not be fully verified)",
+                            "detail": text[1]})
+    return {"risk_score": min(score, 100), "reasons": reasons}
+
+
 def _verdict_from_proba(p_phish: float) -> tuple:
     """Map phishing probability to (verdict, prediction_code) using calibrated thresholds."""
     t = get_thresholds()
@@ -185,7 +260,7 @@ def _verdict_from_proba(p_phish: float) -> tuple:
 def _scan_response(url: str, features: dict, info: dict, p_phish: float):
     t = get_thresholds()
     verdict, pred_code = _verdict_from_proba(p_phish)
-    # features: -1 = phishing signal, 0 = suspicious/unknown, 1 = legit
+    assessment = risk_assessment(features)
     risky = {k: v for k, v in features.items() if v == -1}
     suspicious = {k: v for k, v in features.items() if v == 0}
     unmeasured = [k for k, v in features.items() if v is None]
@@ -194,12 +269,15 @@ def _scan_response(url: str, features: dict, info: dict, p_phish: float):
         "prediction": pred_code,           # 0=phishing, 1=legit, -1=suspicious band
         "verdict": verdict,                # PHISHING | SAFE | SUSPICIOUS
         "p_phishing": round(float(p_phish), 4),
+        "risk_score": assessment["risk_score"],
+        "reasons": assessment["reasons"],
         "thresholds": {"phishing": t["phishing_threshold"], "safe": t["safe_threshold"]},
         "risk_flags": risky,
         "suspicious_flags": suspicious,
         "unmeasured_features": unmeasured,
         "features": features,
         "info": info,
+        "scanned_at": _time.strftime("%Y-%m-%dT%H:%M:%S"),
     }
 
 
@@ -241,6 +319,45 @@ async def scan_url(url: str, request: Request):
         raise
     except Exception as e:
         safe_error(e)
+
+
+@app.get("/api/batch-scan", tags=["frontend"])
+async def batch_scan(request: Request, urls: str, timeout_seconds: float = 90.0):
+    """Scan a newline-separated list of URLs. Returns one result per URL.
+    Per-URL failures are reported, they never abort the batch."""
+    rate_limit(request)
+    import asyncio
+    items = [u.strip() for u in urls.splitlines() if u.strip()][:25]
+    if not items:
+        raise HTTPException(status_code=400, detail="No URLs provided")
+    loop = asyncio.get_event_loop()
+    deadline = _time.time() + min(timeout_seconds, 240)
+
+    async def scan_one(u: str):
+        remaining = deadline - _time.time()
+        if remaining <= 0:
+            return {"url": u, "verdict": "UNREACHABLE", "reason": "batch time budget exhausted"}
+        try:
+            features = await loop.run_in_executor(None, extract_features, u)
+            info = await loop.run_in_executor(None, get_site_info, u)
+            df = pd.DataFrame([features])
+            df = df.rename(columns={"statistical_report": "Statistical_report"})
+            df = df[MODEL_FEATURE_NAMES]
+            if df.isna().any(axis=None):
+                return {"url": u, "verdict": "UNREACHABLE",
+                        "reason": "some signals could not be measured"}
+            p = float(get_models().predict_proba(df)[0])
+            return _scan_response(u, features, info, p)
+        except UnreachableSite as e:
+            return {"url": u, "verdict": "UNREACHABLE", "reason": e.reason,
+                    "risky_url_signals": {k: v for k, v in (e.url_signals or {}).items() if v == -1}}
+        except SSRFBlocked as e:
+            return {"url": u, "verdict": "BLOCKED", "reason": str(e)}
+        except Exception:
+            return {"url": u, "verdict": "UNREACHABLE", "reason": "scan error"}
+
+    results = await asyncio.gather(*[scan_one(u) for u in items])
+    return {"results": list(results), "count": len(results)}
 
 
 if __name__ == "__main__":

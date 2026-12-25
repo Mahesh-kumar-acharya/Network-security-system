@@ -457,11 +457,76 @@
         margin-bottom: 16px;
         font-size: 14px;
       }
+      .risk-bar-wrap { margin-top: 16px; background: var(--panel2); border: 1px solid var(--border); border-radius: 999px; height: 12px; overflow: hidden; }
+      .risk-bar { height: 100%; width: 0; border-radius: 999px; background: var(--danger); transition: width .6s ease; }
+      .risk-label { margin-top: 6px; font-size: 12px; color: var(--muted); }
+      .verdict.safe .risk-bar { background: var(--safe); }
+      .verdict.susp .risk-bar { background: var(--warn); }
+
+      .actions { display: flex; gap: 10px; justify-content: center; margin: 4px 0 20px; flex-wrap: wrap; }
+      .actions .btn2 {
+        background: var(--panel); border: 1px solid var(--border); color: var(--text);
+        border-radius: 8px; padding: 9px 16px; font-size: 13px; cursor: pointer;
+      }
+      .actions .btn2:hover { border-color: var(--accent); color: var(--accent); }
+
+      .batch-box textarea {
+        width: 100%; background: var(--panel2); color: var(--text);
+        border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+        font-family: Consolas, monospace; font-size: 13px; min-height: 90px; resize: vertical;
+      }
+      .batch-results table { width: 100%; border-collapse: collapse; font-size: 13px; }
+      .batch-results th, .batch-results td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+      .batch-results th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; }
+
+      .history-card { margin-top: 40px; }
+      .history-item {
+        display: flex; gap: 10px; align-items: center;
+        background: var(--panel2); border: 1px solid var(--border);
+        padding: 9px 13px; border-radius: 8px; margin-bottom: 6px; font-size: 13px;
+      }
+      .history-item .h-url { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .history-item .h-time { color: var(--muted); font-size: 11px; }
+      .history-item .badge { padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+      .badge.SAFE { background: rgba(34,197,94,.15); color: var(--safe); }
+      .badge.SUSPICIOUS { background: rgba(245,158,11,.15); color: var(--warn); }
+      .badge.PHISHING { background: rgba(239,68,68,.15); color: var(--danger); }
+      .badge.UNREACHABLE, .badge.BLOCKED { background: rgba(148,163,184,.15); color: #94a3b8; }
+      .h-clear { color: var(--muted); background: none; border: none; cursor: pointer; font-size: 12px; float: right; }
+      .h-clear:hover { color: var(--danger); }
+
+      .verdict .reasons { text-align: left; max-width: 640px; margin: 18px auto 0; }
+      .reason { display: flex; gap: 10px; padding: 8px 12px; border-radius: 8px; font-size: 13.5px; margin-bottom: 6px; align-items: baseline; }
+      .reason.high { background: rgba(239,68,68,.08); }
+      .reason.low { background: rgba(245,158,11,.07); }
+      .reason b.sev { font-size: 11px; text-transform: uppercase; flex-shrink: 0; width: 52px; }
+      .reason.high b.sev { color: var(--danger); }
+      .reason.low b.sev { color: var(--warn); }
+      .reason span.detail { color: var(--muted); font-size: 12.5px; }
+
       footer {
         text-align: center;
         color: var(--muted);
         font-size: 12px;
         padding: 24px;
+      }
+
+      /* Mobile */
+      @media (max-width: 640px) {
+        header { padding: 14px 16px; }
+        main { padding: 24px 12px 60px; }
+        .hero h2 { font-size: 24px; }
+        .scanbox { flex-direction: column; }
+        .scanbox .btn { width: 100%; }
+        .verdict { padding: 22px 14px; }
+        .verdict h3 { font-size: 20px; }
+        .verdict .icon { font-size: 40px; }
+        .stats { gap: 8px; }
+        .stat b { font-size: 20px; }
+        .info-grid { grid-template-columns: 1fr; }
+        .grid { grid-template-columns: 1fr 1fr; }
+        .reason span.detail { display: none; }
+        .chip { padding: 5px 10px; font-size: 11px; }
       }
       a.back {
         color: var(--accent);
@@ -523,6 +588,23 @@
           <h3 id="vText"></h3>
           <div class="url" id="vUrl"></div>
           <div class="conf" id="vConf"></div>
+          <div class="risk-bar-wrap"><div class="risk-bar" id="riskBar"></div></div>
+          <div class="risk-label" id="riskLabel"></div>
+          <div class="reasons" id="reasons"></div>
+        </div>
+
+        <div class="actions">
+          <button class="btn2" onclick="downloadReport()">⬇ Download report</button>
+          <button class="btn2" onclick="copyLink()">🔗 Copy link</button>
+          <button class="btn2" onclick="toggleBatch()">📋 Batch scan</button>
+        </div>
+        <div class="card batch-box" id="batchBox" style="display:none">
+          <h4>Batch scan (one URL per line, max 25)</h4>
+          <textarea id="batchInput" placeholder="https://example.com&#10;https://another-site.org"></textarea>
+          <div style="margin-top:10px; text-align:center">
+            <button class="btn" onclick="runBatch()" id="batchBtn">Scan all</button>
+          </div>
+          <div class="batch-results" id="batchResults" style="margin-top:14px"></div>
         </div>
 
         <div class="stats">
@@ -549,6 +631,11 @@
         <div class="card">
           <h4>All 30 extracted features</h4>
           <div class="grid" id="featGrid"></div>
+        </div>
+
+        <div class="card history-card">
+          <h4>Scan history <button class="h-clear" onclick="clearHistory()">clear</button></h4>
+          <div id="historyList"></div>
         </div>
 
         <p style="text-align: center">
@@ -625,7 +712,9 @@
           const res = await fetch("/api/scan?url=" + encodeURIComponent(url));
           const data = await res.json();
           if (!res.ok) throw new Error(data.detail || "Scan failed");
+          window.__lastScan = data;
           render(data);
+          renderExtras(data);
         } catch (e) {
           showError("Could not scan this URL: " + e.message);
         } finally {
@@ -635,6 +724,7 @@
       }
 
       function quick(u) { $("urlInput").value = u; scan(); }
+      renderHistory();
 
       // Offline labelled sample so users can see a PHISHING verdict without
       // scanning a real malicious site. NOT a live scan.
@@ -667,7 +757,9 @@
             domain_age_days: null, country: null,
           },
         };
+        window.__lastScan = sample;
         render(sample);
+        renderExtras(sample);
       }
 
       function render(data) {
@@ -767,6 +859,116 @@
 
         $("result").style.display = "block";
         $("result").scrollIntoView({ behavior: "smooth" });
+      }
+
+      // ---------------- risk bar, reasons, history, actions ----------------
+      function renderExtras(data) {
+        const score = data.risk_score;
+        if (typeof score === "number") {
+          $("riskBar").style.width = Math.min(score, 100) + "%";
+          $("riskLabel").textContent = "Risk score: " + score + " / 100";
+        } else {
+          $("riskBar").style.width = "0";
+          $("riskLabel").textContent = "";
+        }
+        const rs = data.reasons || [];
+        $("reasons").innerHTML = rs.slice(0, 8).map(r =>
+          `<div class="reason ${r.severity}"><b class="sev">${esc(r.severity)}</b>` +
+          `<div><div>${esc(r.text)}</div><span class="detail">${esc(r.detail || "")}</span></div></div>`
+        ).join("");
+        saveHistory(data);
+      }
+
+      const HKEY = "phishguard_scan_history";
+      function loadHistory() {
+        try { return JSON.parse(localStorage.getItem(HKEY) || "[]"); } catch { return []; }
+      }
+      function saveHistory(data) {
+        if (data.is_sample) return;
+        const h = loadHistory().filter(x => x.url !== data.url);
+        h.unshift({ url: data.url, verdict: data.verdict, p: data.p_phishing,
+                    score: data.risk_score, at: new Date().toISOString() });
+        try { localStorage.setItem(HKEY, JSON.stringify(h.slice(0, 12))); } catch {}
+        renderHistory();
+      }
+      function renderHistory() {
+        const h = loadHistory();
+        $("historyList").innerHTML = h.length ? h.map(x =>
+          `<div class="history-item"><span class="badge ${esc(x.verdict)}">${esc(x.verdict)}</span>` +
+          `<span class="h-url" title="${esc(x.url)}">${esc(x.url)}</span>` +
+          `<span class="h-time">${esc(new Date(x.at).toLocaleString())}</span>` +
+          `<button class="h-clear" onclick="rescan('${esc(x.url)}')">scan</button></div>`
+        ).join("") : `<div class="history-item"><span class="h-url">No scans yet in this browser.</span></div>`;
+      }
+      function rescan(u) { $("urlInput").value = u; scan(); }
+      function clearHistory() { localStorage.removeItem(HKEY); renderHistory(); }
+
+      function downloadReport() {
+        if (!window.__lastScan) { showError("Nothing to download yet."); return; }
+        const d = window.__lastScan;
+        const lines = [
+          "PhishGuard scan report", "=".repeat(40),
+          "URL: " + d.url, "Verdict: " + d.verdict,
+          "Model probability of phishing: " + (d.p_phishing != null ? d.p_phishing : "n/a"),
+          "Heuristic risk score: " + (d.risk_score != null ? d.risk_score : "n/a") + "/100",
+          "Scanned at: " + (d.scanned_at || new Date().toISOString()), "",
+        ];
+        if (d.reasons && d.reasons.length) {
+          lines.push("Signals:");
+          d.reasons.forEach(r => lines.push(" - [" + r.severity + "] " + r.text +
+            (r.detail ? " (" + r.detail + ")" : "")));
+          lines.push("");
+        }
+        const info = d.info || {};
+        lines.push("Website details:");
+        Object.entries(info).forEach(([k, v]) => {
+          if (v !== null && v !== undefined && !(Array.isArray(v) && !v.length))
+            lines.push(" - " + k + ": " + (Array.isArray(v) ? v.join(" ; ") : v));
+        });
+        const blob = new Blob([lines.join("\n")], { type: "text/plain" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "phishguard-report.txt";
+        a.click();
+      }
+
+      function copyLink() {
+        if (!window.__lastScan) return;
+        const u = window.__lastScan.url;
+        const link = location.origin + "/ui?url=" + encodeURIComponent(u);
+        navigator.clipboard.writeText(link).then(
+          () => showError("Link copied to clipboard."),
+          () => showError(link));
+      }
+
+      function toggleBatch() {
+        const b = $("batchBox");
+        b.style.display = b.style.display === "none" ? "block" : "none";
+      }
+
+      async function runBatch() {
+        const raw = $("batchInput").value.trim();
+        if (!raw) { showError("Paste at least one URL."); return; }
+        $("batchBtn").disabled = true;
+        $("batchResults").innerHTML = "<i>Scanning…</i>";
+        try {
+          const res = await fetch("/api/batch-scan?urls=" + encodeURIComponent(raw));
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || "batch failed");
+          $("batchResults").innerHTML =
+            `<table><tr><th>URL</th><th>Verdict</th><th>P(phish)</th><th>Risk</th></tr>` +
+            data.results.map(r =>
+              `<tr><td>${esc(r.url)}</td>` +
+              `<td><span class="badge ${esc(r.verdict)}">${esc(r.verdict)}</span></td>` +
+              `<td>${r.p_phishing != null ? r.p_phishing : "—"}</td>` +
+              `<td>${r.risk_score != null ? r.risk_score : "—"}</td></tr>`).join("") +
+            `</table>`;
+          data.results.forEach(r => { if (r.verdict && r.p_phishing != null) saveHistory(r); });
+        } catch (e) {
+          $("batchResults").innerHTML = "<i>Error: " + esc(e.message) + "</i>";
+        } finally {
+          $("batchBtn").disabled = false;
+        }
       }
 
       function reset() {

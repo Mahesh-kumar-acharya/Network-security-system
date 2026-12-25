@@ -208,6 +208,28 @@
       .verdict.phish h3 {
         color: var(--danger);
       }
+      .verdict.susp {
+        border-color: rgba(245, 158, 11, 0.4);
+        background: linear-gradient(
+          180deg,
+          rgba(245, 158, 11, 0.1),
+          var(--panel)
+        );
+      }
+      .verdict.susp h3 {
+        color: var(--warn);
+      }
+      .verdict.unreach {
+        border-color: rgba(148, 163, 184, 0.4);
+        background: linear-gradient(
+          180deg,
+          rgba(148, 163, 184, 0.08),
+          var(--panel)
+        );
+      }
+      .verdict.unreach h3 {
+        color: #94a3b8;
+      }
       .verdict .url {
         color: var(--muted);
         font-size: 13px;
@@ -484,11 +506,8 @@
         <button class="chip" onclick="quick('https://github.com')">
           github.com
         </button>
-        <button
-          class="chip"
-          onclick="quick('http://buy-now-secure-verify.xyz')"
-        >
-          suspicious demo
+        <button class="chip" onclick="showSample()">
+          ▶ Show a labelled PHISHING sample (offline, no live site scanned)
         </button>
       </div>
 
@@ -546,12 +565,12 @@
     <script>
       const FEATURE_DESC = {
         having_IP_Address: "IP address used instead of a domain name",
-        URL_Length: "Suspiciously long URL",
-        Shortining_Service: "URL shortened via a redirect service",
-        having_At_Symbol: "@ symbol embedded in the URL",
-        double_slash_redirecting: "// redirect hidden in the path",
-        Prefix_Suffix: "hyphen (-) used in the domain",
-        having_Sub_Domain: "many sub-domains",
+        URL_Length: "URL is unusually short",
+        Shortining_Service: "not a shortened URL",
+        having_At_Symbol: "no @ symbol in the URL",
+        double_slash_redirecting: "no // redirect hidden in the path",
+        Prefix_Suffix: "no hyphen in the domain",
+        having_Sub_Domain: "normal number of sub-domains",
         SSLfinal_State: "no valid HTTPS / trusted certificate",
         Domain_registeration_length: "domain registered for a short period",
         Favicon: "favicon loaded from an external site",
@@ -562,7 +581,7 @@
         Links_in_tags: "link & meta tags point off-site",
         SFH: "form submits to an external / blank handler",
         Submitting_to_email: "form submits to an email address",
-        Abnormal_URL: "URL doesn't match the page's own identity",
+        Abnormal_URL: "domain not reflected in the page title",
         Redirect: "multiple redirects before the page",
         on_mouseover: "status-bar changes on mouseover",
         RightClick: "right-click disabled",
@@ -570,14 +589,30 @@
         Iframe: "hidden iframe used on the page",
         age_of_domain: "very young domain",
         DNSRecord: "no DNS record found",
-        web_traffic: "no measurable traffic rank",
-        Page_Rank: "no page rank",
-        Google_Index: "not indexed by Google",
-        Links_pointing_to_page: "few/no links pointing here",
-        statistical_report: "domain resembles known spam/report patterns"
+        web_traffic: "traffic rank unavailable (no free API)",
+        Page_Rank: "page rank unavailable (no free API)",
+        Google_Index: "index status unavailable (no free API)",
+        Links_pointing_to_page: "few/no links on the page",
+        statistical_report: "domain resembles known spam patterns",
       };
 
       const $ = id => document.getElementById(id);
+
+      // Escape all text that originated from the scanned site before it
+      // touches innerHTML (the page title, redirect chain, domain, etc.)
+      function esc(s) {
+        if (s === null || s === undefined) return "";
+        return String(s)
+          .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+      }
+
+      const VERDICT = {
+        SAFE:      { cls: "safe",   icon: "✅", title: "Looks SAFE" },
+        SUSPICIOUS:{ cls: "susp",   icon: "❓", title: "SUSPICIOUS — proceed with caution" },
+        PHISHING:  { cls: "phish",  icon: "⚠️", title: "PHISHING WEBSITE DETECTED" },
+        UNREACHABLE:{ cls: "unreach", icon: "🔌", title: "SITE UNREACHABLE — no verdict" },
+      };
 
       async function scan() {
         const url = $("urlInput").value.trim();
@@ -601,46 +636,112 @@
 
       function quick(u) { $("urlInput").value = u; scan(); }
 
+      // Offline labelled sample so users can see a PHISHING verdict without
+      // scanning a real malicious site. NOT a live scan.
+      function showSample() {
+        hideError();
+        const sample = {
+          url: "http://paypa1-secure-verify-account.example-demo.top",
+          verdict: "PHISHING",
+          p_phishing: 0.94,
+          thresholds: { phishing: 0.7, safe: 0.3 },
+          is_sample: true,
+          features: {
+            having_IP_Address: -1, URL_Length: 1, Shortining_Service: -1,
+            having_At_Symbol: -1, double_slash_redirecting: -1, Prefix_Suffix: 1,
+            having_Sub_Domain: -1, SSLfinal_State: 1, Domain_registeration_length: 1,
+            Favicon: -1, port: -1, HTTPS_token: 1, Request_URL: 0, URL_of_Anchor: 0,
+            Links_in_tags: 0, SFH: 1, Submitting_to_email: -1, Abnormal_URL: 1,
+            Redirect: -1, on_mouseover: -1, RightClick: -1, popUpWidnow: -1,
+            Iframe: 1, age_of_domain: 1, DNSRecord: -1, web_traffic: 0,
+            Page_Rank: 0, Google_Index: 0, Links_pointing_to_page: -1,
+            statistical_report: -1,
+          },
+          info: {
+            domain: "paypa1-secure-verify-account.example-demo.top",
+            scheme: "HTTP",
+            page_title: "PayPal Security Check — Verify Your Account",
+            ip_address: null, server: null, status_code: null,
+            ssl_issuer: null, ssl_valid_until: null,
+            domain_registrar: null, domain_created: null,
+            domain_age_days: null, country: null,
+          },
+        };
+        render(sample);
+      }
+
       function render(data) {
-        const phish = data.verdict === "PHISHING";
-        $("verdictBox").className = "verdict " + (phish ? "phish" : "safe");
-        $("vIcon").textContent = phish ? "⚠️" : "✅";
-        $("vText").textContent = phish ? "PHISHING WEBSITE DETECTED" : "Looks SAFE";
+        const v = VERDICT[data.verdict] || VERDICT.UNREACHABLE;
+        const isUnreach = data.verdict === "UNREACHABLE";
+
+        $("verdictBox").className = "verdict " + v.cls;
+        $("vIcon").textContent = v.icon;
+        $("vText").textContent = v.title + (data.is_sample ? "  (sample)" : "");
         $("vUrl").textContent = data.url;
-        const flags = Object.keys(data.risk_flags || {});
-        $("vConf").textContent = phish
-          ? `The model flagged ${flags.length} high-risk signal${flags.length===1?"":"s"} on this site.`
-          : "No high-risk signals found. Proceed with normal caution.";
+
+        if (isUnreach) {
+          // Never green: show URL-only risky signals and stop.
+          $("vConf").textContent = (data.reason || "The site could not be reached")
+            + ". No model verdict was produced. Treat this result with extra caution.";
+          const sig = data.url_signals || {};
+          const risky = data.risky_url_signals || {};
+          $("sTotal").textContent = Object.keys(sig).length;
+          $("sDanger").textContent = Object.keys(risky).length;
+          $("sOk").textContent = Object.keys(sig).filter(k => sig[k] === 1).length;
+          $("flags").innerHTML = Object.keys(risky).length
+            ? Object.keys(risky).map(k =>
+              `<div class="flag"><div class="dot"></div><b>${esc(k)}</b><span class="desc">risky URL signal</span></div>`).join("")
+            : `<div class="flag warn"><div class="dot"></div><b>No risky URL signals</b><span class="desc">but the site did not respond — do not assume it is safe</span></div>`;
+          $("featGrid").innerHTML = Object.entries(sig).map(([k, v2]) =>
+            `<div class="feat"><b>${esc(k)}</b><i class="${v2 === 1 ? "vm1" : "v1"}">${v2 === 1 ? "OK" : "PHISH"}</i></div>`).join("")
+            + `<div class="feat"><b>content &amp; reputation</b><i class="v0">UNAVAILABLE</i></div>`;
+          $("infoGrid").innerHTML = "";
+          $("redirects").innerHTML = "";
+          $("result").style.display = "block";
+          $("result").scrollIntoView({ behavior: "smooth" });
+          return;
+        }
 
         const feats = data.features || {};
         const vals = Object.values(feats);
-        $("sTotal").textContent = vals.length;
-        $("sDanger").textContent = vals.filter(v => v === 1).length;
-        $("sOk").textContent = vals.filter(v => v === -1).length;
+        const p = data.p_phishing;
+        const t = data.thresholds || {};
+        const pct = p !== null && p !== undefined ? (p * 100).toFixed(1) + "%" : "n/a";
+        $("vConf").textContent =
+          `Model probability of phishing: ${pct}`
+          + (t.phishing !== undefined ? ` (phishing ≥ ${t.phishing}, safe ≤ ${t.safe})` : "")
+          + (data.is_sample ? " — labelled sample, not a live scan" : "");
 
-        // flags list: show danger flags, plus a few notable safe ones
+        $("sTotal").textContent = vals.length;
+        $("sDanger").textContent = vals.filter(x => x === -1).length;
+        $("sOk").textContent = vals.filter(x => x === 1).length;
+
+        // Detection details: risky first, then unmeasured, then notable safe ones
         const list = [];
-        for (const [k, v] of Object.entries(feats)) {
-          if (v === 1) list.push({name: k, desc: FEATURE_DESC[k] || "", cls: ""});
+        for (const [k, x] of Object.entries(feats)) {
+          if (x === -1) list.push({ name: k, desc: FEATURE_DESC[k] || "phishing signal", cls: "" });
         }
-        for (const k of ["SSLfinal_State","Domain_registeration_length","age_of_domain","DNSRecord","Google_Index"]) {
-          if (feats[k] === -1) list.push({name: k, desc: (FEATURE_DESC[k]||"") + " — OK", cls: "ok"});
+        for (const [k, x] of Object.entries(feats)) {
+          if (x === 0) list.push({ name: k, desc: (FEATURE_DESC[k] || "") + " — could not be fully measured", cls: "warn" });
         }
-        if (!list.length) list.push({name: "No anomalies", desc: "all checks passed", cls: "ok"});
-        $("flags").innerHTML = list.slice(0, 12).map(f =>
-          `<div class="flag ${f.cls}"><div class="dot"></div><b>${f.name}</b><span class="desc">${f.desc}</span></div>`
+        for (const k of ["SSLfinal_State", "Domain_registeration_length", "age_of_domain", "DNSRecord"]) {
+          if (feats[k] === 1) list.push({ name: k, desc: (FEATURE_DESC[k] || "") .replace(/^no /, "") + " — OK", cls: "ok" });
+        }
+        if (!list.length) list.push({ name: "No anomalies", desc: "all measurable checks passed", cls: "ok" });
+        $("flags").innerHTML = list.slice(0, 14).map(f =>
+          `<div class="flag ${f.cls}"><div class="dot"></div><b>${esc(f.name)}</b><span class="desc">${esc(f.desc)}</span></div>`
         ).join("");
 
-        $("featGrid").innerHTML = Object.entries(feats).map(([k,v]) => {
-          const cls = v === 1 ? "v1" : v === 0 ? "v0" : "vm1";
-          const label = v === 1 ? "PHISH" : v === 0 ? "SUSPICIOUS" : "OK";
-          return `<div class="feat"><b>${k}</b><i class="${cls}">${label}</i></div>`;
+        const LABELS = { "-1": ["PHISH", "v1"], "0": ["UNAVAILABLE", "v0"], "1": ["OK", "vm1"] };
+        $("featGrid").innerHTML = Object.entries(feats).map(([k, x]) => {
+          const [label, cls] = LABELS[String(x)] || ["UNAVAILABLE", "v0"];
+          return `<div class="feat"><b>${esc(k)}</b><i class="${cls}">${label}</i></div>`;
         }).join("");
 
-        // Website details panel
+        // Website details panel — every value escaped (comes from the scanned site)
         const info = data.info || {};
-        const fmt = (val, unit) =>
-          val === null || val === undefined || val === "" ? "not available" : (unit ? val + " " + unit : val);
+        const fmt = (val) =>
+          val === null || val === undefined || val === "" ? "not available" : val;
         const age = info.domain_age_days;
         const rows = [
           ["Page title", info.page_title],
@@ -653,19 +754,19 @@
           ["SSL valid until", info.ssl_valid_until],
           ["Registrar", info.domain_registrar],
           ["Domain created", info.domain_created],
-          ["Domain age", age !== null && age !== undefined ? (age >= 365 ? (age/365).toFixed(1) + " years" : age + " days") : null],
+          ["Domain age", age !== null && age !== undefined ? (age >= 365 ? (age / 365).toFixed(1) + " years" : age + " days") : null],
           ["Country", info.country],
         ];
-        $("infoGrid").innerHTML = rows.map(([k, v]) =>
-          `<div class="info-item"><div class="k">${k}</div><div class="v">${fmt(v)}</div></div>`
+        $("infoGrid").innerHTML = rows.map(([k, val]) =>
+          `<div class="info-item"><div class="k">${esc(k)}</div><div class="v">${esc(fmt(val))}</div></div>`
         ).join("");
         const chain = info.redirect_chain || [];
         $("redirects").innerHTML = chain.length
-          ? `<div class="redir"><b>Redirect chain:</b><br>${chain.map(s => "&rarr; " + s).join("<br>")}</div>`
+          ? `<div class="redir"><b>Redirect chain:</b><br>${chain.map(s => "&rarr; " + esc(s)).join("<br>")}</div>`
           : "";
 
         $("result").style.display = "block";
-        $("result").scrollIntoView({behavior: "smooth"});
+        $("result").scrollIntoView({ behavior: "smooth" });
       }
 
       function reset() {

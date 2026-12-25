@@ -13,6 +13,7 @@ import pandas as pd
 import pymongo
 from typing import List
 from sklearn.model_selection import train_test_split
+from NetworkSecurity.constant.training_pipeline import TARGET_COLUMN
 
 from dotenv import load_dotenv
 load_dotenv()
@@ -60,8 +61,17 @@ class DataIngestion:
 
     def split_data_as_train_test(self, dataframe: pd.DataFrame):
         try:
+            # Remove duplicates BEFORE the split so no row appears in both
+            # train and test (would leak and inflate metrics)
+            before = len(dataframe)
+            dataframe = dataframe.drop_duplicates().reset_index(drop=True)
+            removed = before - len(dataframe)
+            if removed:
+                logging.info(f"Removed {removed} duplicate rows before train/test split")
             train_set, test_set = train_test_split(
-                dataframe, test_size=self.data_ingestion_config.train_test_split_ratio
+                dataframe, test_size=self.data_ingestion_config.train_test_split_ratio,
+                stratify=dataframe[TARGET_COLUMN] if TARGET_COLUMN in dataframe.columns else None,
+                random_state=42,
             )
             logging.info("Performed train test split on the dataframe")
 

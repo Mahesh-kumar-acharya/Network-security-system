@@ -8,4 +8,4 @@ Artifcats/
 logs/
 
 valid_data/
-mlflow.db
+mlflow.dbfinal_model/thresholds.json

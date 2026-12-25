@@ -12,7 +12,7 @@ from NetworkSecurity.entity.config_entity import ModelTrainerConfig
 from NetworkSecurity.utilis.ml_utils.model.estimator import NetworkModel
 from NetworkSecurity.utilis.main_utilis.utilis import save_object,load_object
 from NetworkSecurity.utilis.main_utilis.utilis import load_numpy_array_data,evaluate_models
-from NetworkSecurity.utilis.ml_utils.metric.classification_metric import get_classification_score
+from NetworkSecurity.utilis.ml_utils.metric.classification_metric import get_classification_score, get_confusion_matrix
 
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import r2_score
@@ -125,6 +125,14 @@ class ModelTrainer:
             classification_test_metric=get_classification_score(y_true=y_test,y_pred=y_test_pred)
     
             self.track_mlflow(best_model,classification_test_metric)
+
+            # Phishing-class confusion matrix on the test set
+            cm = get_confusion_matrix(y_true=y_test, y_pred=y_test_pred)
+            logging.info(f"PHISHING-CLASS TEST METRICS (pos_label=0=phishing): "
+                         f"precision={classification_test_metric.precision_score:.4f} "
+                         f"recall={classification_test_metric.recall_score:.4f} "
+                         f"f1={classification_test_metric.f1_score:.4f}")
+            logging.info(f"CONFUSION MATRIX (test): {cm}")
     
             preprocessor = load_object(file_path=self.data_transformation_artifact.transformed_object_file_path)
                 
@@ -132,7 +140,7 @@ class ModelTrainer:
             os.makedirs(model_dir_path,exist_ok=True)
     
             Network_Model=NetworkModel(preprocessor=preprocessor,model=best_model)
-            save_object(self.model_trainer_config.trained_model_file_path,obj=NetworkModel)
+            save_object(self.model_trainer_config.trained_model_file_path,obj=Network_Model)
             #model pusher
             save_object("final_model/model.pkl",best_model)
             

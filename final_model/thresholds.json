@@ -1,0 +1,21 @@
+{
+  "phishing_threshold": 0.49,
+  "safe_threshold": 0.21,
+  "note": "p_phishing = model P(class 0). >= phishing_threshold => PHISHING; <= safe_threshold => SAFE; otherwise SUSPICIOUS. Calibrated on the held-out test split of the training data.",
+  "calibration_metrics": {
+    "t_phish": 0.49,
+    "t_safe": 0.21000000000000002,
+    "coverage": 0.9495726495726495,
+    "phishing_precision": 0.9504132231404959,
+    "phishing_recall": 0.9896729776247849,
+    "phishing_f1": 0.9696458684654301,
+    "suspicious_rate": 0.05042735042735043,
+    "acc_on_covered": 0.9675967596759676
+  },
+  "confusion_matrix_on_covered": {
+    "true_negatives_legit_ok": 500,
+    "false_positives_legit_flagged": 30,
+    "false_negatives_phishing_missed": 6,
+    "true_positives_phishing_caught": 575
+  }
+}

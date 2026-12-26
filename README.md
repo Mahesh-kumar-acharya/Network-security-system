@@ -133,7 +133,7 @@ plain-English reason per signal is computed from the measured features.
 ### Installation
 
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/Mahesh-kumar-acharya/Network-security-system
 cd "Network security system"
 
 # create & activate a virtual environment
